@@ -1,0 +1,10 @@
+.env
+.current_ip
+*.json
+__pycache__/
+output_*/
+images/
+captcha_debug/
+*.png
+*.jpg
+.claude/
