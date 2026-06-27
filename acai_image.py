@@ -6,10 +6,10 @@ Uses Playwright to automate Nano Banana image generation through the Chat interf
 import json, os, re, time
 from playwright.sync_api import sync_playwright
 
-TOKEN = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VySWQiOjQxNjkzLCJzaWduIjoiMzhkOTE1Y2YzOWRjYzU2YzUyMzUwNDcwODRkNTE2NTMiLCJyb2xlIjoidXNlciIsImV4cCI6MTc4NDkzNTIyNiwibmJmIjoxNzgyMjU2ODI2LCJpYXQiOjE3ODIyNTY4MjZ9.2D0df-Gx21zV8CkuMTS2WV_LPgydDZs44u7rInxqz8g'
+TOKEN = os.environ.get("ACAI_TOKEN", "")
 
 LOCALSTORAGE = {'userStore': json.dumps({
-    'auth': {'token': TOKEN, 'email': '', 'phone': '18968996657', 'role': 'user', 'registerTime': '2025-10-21 13:38:53'},
+    'auth': {'token': TOKEN, 'email': '', 'phone': '', 'role': 'user', 'registerTime': '2025-10-21 13:38:53'},
     'locales': 'zh-CN', 'balance': None, 'useDomainIndex': 0, 'lastDomainCount': 1, 'colorMode': 'auto',
     'info': {'id': 41693, 'nickname': '注册用户Krd0v0', 'email': '', 'phone': '18968996657', 'avatar': 'b1', 'hasPassword': True, 'customAvatar': True, 'oauthList': []},
     '_sysDarkMode': False, 'sys': {'sCollapsed': False}, 'openid': {}, 'pdf': {}, 'temp': {'noticeId': '1'},

@@ -36,10 +36,10 @@ WECHAT_SECRET = os.environ.get("WECHAT_SECRET", "")
 WECHAT_AUTHOR = os.environ.get("WECHAT_AUTHOR", "")
 
 # ─── AC_AI auth (localStorage JWT) ─────────────────────
-ACAI_TOKEN = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VySWQiOjQxNjkzLCJzaWduIjoiMzhkOTE1Y2YzOWRjYzU2YzUyMzUwNDcwODRkNTE2NTMiLCJyb2xlIjoidXNlciIsImV4cCI6MTc4NDkzNTIyNiwibmJmIjoxNzgyMjU2ODI2LCJpYXQiOjE3ODIyNTY4MjZ9.2D0df-Gx21zV8CkuMTS2WV_LPgydDZs44u7rInxqz8g"
+ACAI_TOKEN = os.environ.get("ACAI_TOKEN", "")
 
 ACAI_LOCALSTORAGE = {"userStore": json.dumps({
-    "auth": {"token": ACAI_TOKEN, "email": "", "phone": "18968996657", "role": "user", "registerTime": "2025-10-21 13:38:53"},
+    "auth": {"token": ACAI_TOKEN, "email": "", "phone": "", "role": "user", "registerTime": "2025-10-21 13:38:53"},
     "locales": "zh-CN", "balance": None, "useDomainIndex": 0, "lastDomainCount": 1, "colorMode": "auto",
     "info": {"id": 41693, "nickname": "注册用户Krd0v0", "email": "", "phone": "18968996657", "avatar": "b1", "hasPassword": True, "customAvatar": True, "oauthList": []},
     "_sysDarkMode": False, "sys": {"sCollapsed": False}, "openid": {}, "pdf": {}, "temp": {"noticeId": "1"},
