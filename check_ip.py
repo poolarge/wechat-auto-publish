@@ -8,8 +8,9 @@ IP_FILE = Path(__file__).parent / ".current_ip"
 def get_ip() -> str:
     # Only use Chinese services → bypasses V2Ray GFW proxy
     services = [
+        ("https://ip.sb", lambda t: t.strip() if "." in t and ":" not in t else None),
+        ("https://api.ipify.org", lambda t: t.strip() if "." in t and ":" not in t else None),
         ("https://myip.ipip.net", lambda t: re.search(r"(\d+\.\d+\.\d+\.\d+)", t)),
-        ("https://ifconfig.me", lambda t: t.strip() if "." in t and ":" not in t else None),
     ]
     for url, parser in services:
         try:

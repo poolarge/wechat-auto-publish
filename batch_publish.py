@@ -74,7 +74,7 @@ def main():
     print(f"❌ {len(progress['failed'])} previous failures")
 
     if retry_failed:
-        targets = {idx for idx in progress["failed"]}
+        targets = {int(idx) for idx in progress["failed"]}
         if not targets:
             print("No failed titles to retry.")
             return
