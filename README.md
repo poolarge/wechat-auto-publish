@@ -4,7 +4,39 @@
 
 自动生成母婴科普公众号文章并推送到微信草稿箱。流程：**标题 → Gemini 写文章 → AC_AI 生成配图 → 彩虹糖排版 → 微信草稿箱**。
 
-Python 版本要求 3.10+，需安装 `requests`、`playwright`、`markdown`、`beautifulsoup4`。
+## 环境准备
+
+### Python 版本
+
+要求 Python 3.10+。
+
+### 安装依赖包
+
+```bash
+pip install requests playwright markdown beautifulsoup4
+```
+
+| 包名 | 用途 | 哪个脚本用到 |
+|------|------|-------------|
+| `requests` | 调用 Gemini API 生成文章、调用微信 API 上传图片/创建草稿 | `gemini_article.py`、`wechat_publisher.py`、`check_ip.py` |
+| `playwright` | 操控 Chromium 浏览器，自动登录 AC_AI 并生成配图 | `acai_image.py`、`auto_publish.py` |
+| `markdown` | 将 Markdown 正文转为 HTML 结构 | `wechat_formatter.py` |
+| `beautifulsoup4` | 解析 HTML 并注入彩虹糖主题内联样式 | `wechat_formatter.py` |
+
+### Playwright 浏览器安装（必须）
+
+`playwright` 安装完只是 Python 包，**还需要下载 Chromium 浏览器**，否则图片生成会失败：
+
+```bash
+playwright install chromium
+```
+
+这一步会下载约 150MB 的 Chromium 到 `~/.cache/ms-playwright/`。如果服务器没有图形界面，Playwright 会以 headless 模式运行，无需额外配置。
+
+验证安装：
+```bash
+python3 -c "from playwright.sync_api import sync_playwright; print('OK')"
+```
 
 ---
 
