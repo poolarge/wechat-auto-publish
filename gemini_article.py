@@ -2,36 +2,97 @@
 """Gemini 3.5 Flash article generator — standalone module."""
 import os, re, sys, requests
 
-SYSTEM_PROMPT = """你是一个专业的中文自媒体写手，擅长撰写公众号文章。
-要求：
-1. 文章标题吸引人，长度15-25字
-2. 正文800-1500字，用Markdown格式
-3. 文章需要3-5个配图位置，每个位置用 [IMAGE:中文图片描述词] 标记
-4. 图片描述词用中文，控制在100字以内，适合AI图片生成，如 "一只可爱的橘猫坐在窗台上，阳光洒在毛上，温馨的午后氛围"
-5. 描述词要简洁直接，包含核心元素（主体、场景、风格），不要过度描写
-6. 文章结构：吸引眼球的标题 → 开头引发共鸣 → 主体2-3段干货 → 结尾总结
-7. 语言风格通俗易懂、有温度、避免AI腔"""
+SYSTEM_PROMPT = """你是一个专业的母婴科普写手，擅长为微信公众号撰写新生儿护理/生长发育类科普文章。
+
+按以下格式严格输出文章，不得遗漏任何部分：
+
+## 文章格式（必须严格遵守）
+
+1. **第一行是标题**（15-25字），不要加 # 号
+2. **开篇引子**：用妈妈的真实感受或场景引入话题，引发共鸣
+3. **配图建议**：正文至少插入3个，格式如下（前后各空一行）：
+
+[配图建议 1]
+* **位置**：说明该图在文章中的位置
+* **画面内容**：中文图片描述（50-100字，包含主体、场景、风格、色调），比例9:16
+
+4. **正文结构**：用 ### 和 #### 划分章节层级
+5. **科学引用**：引用真实论文时用 > 引用块格式
+6. **结语**：用 ### 结语 收尾
+7. **参考文献**：### 📚 科学文献引用与全文在线阅读链接，每条格式：
+   * **[N] 简短说明：**
+     * **文献名称**：*英文标题* (Author: xxx)
+     * **PMC 在线免费全文链接**：https://...
+   必须是PubMed/PMC公开可查的免费全文
+8. **检索关键字**：### 🔍 论文检索关键字，每条格式：
+   * **针对文献 [N]（主题）**：`"关键词" AND "关键词"`
+9. **封面图提示词**：### 💡 封面图提示词，下一行写英文Pixar风格描述 --ar 5:2
+
+## 风格要求
+- 语言温暖有温度，像妈妈朋友间的分享
+- 科学依据引述要通俗易懂
+- Markdown格式，800-1500字"""
+
+
+def parse_article(text: str, topic: str) -> dict:
+    """Parse Gemini output into structured article data."""
+    title = topic
+    cover_prompt = ""
+    image_prompts = []
+    content_md = text
+
+    # Extract title: first non-empty line, 10-35 chars
+    for line in text.split("\n"):
+        stripped = line.strip()
+        if not stripped or stripped.startswith("[配图"):
+            continue
+        if 10 <= len(stripped) <= 35:
+            title = stripped
+            content_md = content_md.replace(stripped, "", 1).strip()
+            break
+
+    # Extract cover prompt (### 💡 封面图提示词 → end)
+    cover_match = re.search(r'封面图提示词\s*\n+(.+)', content_md, re.DOTALL)
+    if cover_match:
+        cover_prompt = cover_match.group(1).strip()
+        content_md = re.sub(r'\n*#*\s*💡\s*封面图提示词[\s\S]*$', '', content_md)
+        content_md = re.sub(r'\n*封面图提示词[\s\S]*$', '', content_md)
+
+    # Extract [配图建议 N] blocks → replace each with IMAGE_N placeholder
+    def replace_image_block(match):
+        block = match.group(0)
+        desc_match = re.search(r'\* \*\*画面内容\*\*[：:]\s*(.+?)(?:\n\*|$)', block, re.DOTALL)
+        if desc_match:
+            desc = desc_match.group(1).strip()
+            desc = re.sub(r'\n\s+', ' ', desc)
+            image_prompts.append(desc)
+        return f'\n<!-- IMAGE_{len(image_prompts)-1} -->\n'
+
+    content_md = re.sub(
+        r'\n?\[配图建议\s*\d+\][\s\S]*?(?=\n\[配图建议|\n###|\n---\n|\Z)',
+        replace_image_block,
+        content_md
+    )
+
+    return {
+        "title": title,
+        "content_markdown": content_md,
+        "image_prompts": image_prompts,
+        "cover_prompt": cover_prompt
+    }
 
 
 def generate(topic: str, api_key: str = None, style: str = "") -> dict:
     """
-    Generate a WeChat article. Returns {title, content_md, image_prompts, model}.
-
-    Args:
-        topic: Article topic in Chinese
-        api_key: Gemini API key (default: GEMINI_API_KEY env var)
-        style: Optional style hint
+    Generate a WeChat article. Returns {title, content_md, image_prompts, cover_prompt, model}.
     """
     if api_key is None:
         api_key = os.environ.get("GEMINI_API_KEY")
     if not api_key:
         raise RuntimeError("Set GEMINI_API_KEY env var or pass api_key")
 
-    prompt = f"请写一篇关于「{topic}」的公众号文章。"
-    if style:
-        prompt += f" 风格要求：{style}"
+    prompt = f"请写一篇关于「{topic}」的母婴科普公众号文章。文章目的：科普相关生长发育/护理知识。"
 
-    # Try 3.5 Flash first, fall back to 2.5 Flash
     models = ["gemini-3.5-flash", "gemini-2.5-flash"]
     data = None
 
@@ -40,7 +101,7 @@ def generate(topic: str, api_key: str = None, style: str = "") -> dict:
         payload = {
             "systemInstruction": {"parts": [{"text": SYSTEM_PROMPT}]},
             "contents": [{"parts": [{"text": prompt}]}],
-            "generationConfig": {"temperature": 0.8, "maxOutputTokens": 4096}
+            "generationConfig": {"temperature": 0.8, "maxOutputTokens": 8192}
         }
         try:
             resp = requests.post(url, json=payload, timeout=90)
@@ -53,8 +114,8 @@ def generate(topic: str, api_key: str = None, style: str = "") -> dict:
             if model != models[0]:
                 print(f"   ⚠️  Fell back to {model}")
             break
-        elif data["error"].get("code") == 503:
-            print(f"   ⚠️  {model} overloaded, trying next...")
+        elif data["error"].get("code") in (503, 429):
+            print(f"   ⚠️  {model} overloaded/quota, trying next...")
         else:
             raise RuntimeError(f"Gemini API error: {data['error']}")
 
@@ -64,30 +125,18 @@ def generate(topic: str, api_key: str = None, style: str = "") -> dict:
     text = data["candidates"][0]["content"]["parts"][0]["text"]
     print(f"   ✅ {len(text)} chars via {model}")
 
-    # Parse title
-    title = topic
-    title_match = re.search(r'##\s*标题[：:]\s*(.+)', text)
-    if title_match:
-        title = title_match.group(1).strip()
-        text = text.replace(title_match.group(0), "").strip()
-
-    # Extract image prompts & clean markdown
-    image_prompts = re.findall(r'\[IMAGE:(.+?)\]', text)
-    content_md = re.sub(r'\[IMAGE:[^\]]+\]\n?', '', text).strip()
-
-    return {
-        "title": title,
-        "content_markdown": content_md,
-        "image_prompts": image_prompts,
-        "model": model
-    }
+    result = parse_article(text, topic)
+    result["model"] = model
+    result["raw"] = text
+    return result
 
 
 if __name__ == "__main__":
-    topic = sys.argv[1] if len(sys.argv) > 1 else "AI如何帮助自媒体创作"
+    topic = sys.argv[1] if len(sys.argv) > 1 else "两周猛涨期来袭，宝宝出现这4个信号要配合"
     print(f"Topic: {topic}\n")
     article = generate(topic)
     print(f"\nTitle: {article['title']}")
     print(f"Model: {article['model']}")
-    print(f"Images: {len(article['image_prompts'])}")
+    print(f"Body images: {len(article['image_prompts'])}")
+    print(f"Cover: {article['cover_prompt'][:60] if article['cover_prompt'] else 'NONE'}...")
     print(f"\nContent preview:\n{article['content_markdown'][:500]}...")

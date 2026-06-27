@@ -1,26 +1,25 @@
 #!/usr/bin/env python3
 """Check if public IP changed. Used to remind updating WeChat IP whitelist."""
-import json, os, requests
+import json, os, re, requests
 from pathlib import Path
 
 IP_FILE = Path(__file__).parent / ".current_ip"
 
 def get_ip() -> str:
-    # Use Chinese IP-check services - they bypass V2Ray proxy (which only routes foreign traffic)
+    # Only use Chinese services → bypasses V2Ray GFW proxy
     services = [
-        "https://myip.ipip.net",
-        "https://ip.useragentinfo.com/json",
+        ("https://myip.ipip.net", lambda t: re.search(r"(\d+\.\d+\.\d+\.\d+)", t)),
+        ("https://ifconfig.me", lambda t: t.strip() if "." in t and ":" not in t else None),
     ]
-    for s in services:
+    for url, parser in services:
         try:
-            r = requests.get(s, timeout=10,
-                           proxies={"http": None, "https": None})
-            # Extract IPv4 from response
-            import re
-            match = re.search(r"(\d+\.\d+\.\d+\.\d+)", r.text)
-            if match:
-                return match.group(1)
-        except:
+            r = requests.get(url, timeout=10, proxies={"http": None, "https": None})
+            result = parser(r.text)
+            if isinstance(result, re.Match):
+                return result.group(1)
+            if isinstance(result, str) and result:
+                return result
+        except Exception:
             continue
     return None
 

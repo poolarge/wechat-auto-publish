@@ -30,8 +30,10 @@ class AcaiImageGenerator:
     def start(self):
         """Launch browser and login via localStorage injection."""
         self.playwright = sync_playwright().start()
+        # Unset DISPLAY to avoid X11 forwarding via Xshell
+        launch_env = {"DISPLAY": ""}
         self.browser = self.playwright.chromium.launch(
-            headless=True, args=['--no-sandbox']
+            headless=True, args=['--no-sandbox'], env=launch_env
         )
         self.context = self.browser.new_context()
         self.page = self.context.new_page()

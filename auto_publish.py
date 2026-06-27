@@ -76,8 +76,8 @@ def generate_article(topic: str, style_hint: str = "") -> dict:
     print(f"   Topic: {topic}")
     print(f"{'='*50}")
 
-    # Try 3.5 Flash first, fall back to 2.5 Flash if overloaded
-    models = ["gemini-3.5-flash", "gemini-2.5-flash"]
+    # Try 3.5 Flash first, fall back if overloaded
+    models = ["gemini-3.5-flash", "gemini-2.5-flash", "gemini-2.0-flash-lite", "gemini-2.5-flash-lite"]
     data = None
 
     for model in models:
@@ -246,6 +246,12 @@ class AcaiImageGenerator:
 # ════════════════════════════════════════
 
 def format_wechat_html(content_md: str, title: str, image_paths: list = None) -> str:
+    """Convert Markdown to WeChat-compatible HTML with 彩虹糖 theme."""
+    from wechat_formatter import format_markdown
+    return format_markdown(content_md, title)
+
+# Kept for reference - old simplified formatter, replaced by wechat_formatter
+def _format_wechat_html_simple(content_md: str, title: str, image_paths: list = None) -> str:
     """Convert Markdown to WeChat-compatible HTML with inline styles."""
     html = content_md
 
@@ -392,40 +398,49 @@ def run(topic: str, output_dir: str = None, gen_images: bool = True, push_wechat
     print(f"{'='*60}")
 
     # Step 1: Generate article
-    article = generate_article(topic)
+    from gemini_article import generate as gemini_generate
+    article = gemini_generate(topic)
 
     (out / "article.md").write_text(f"# {article['title']}\n\n{article['content_markdown']}")
     (out / "image_prompts.txt").write_text("\n".join(article["image_prompts"]))
+    if article.get("cover_prompt"):
+        (out / "cover_prompt.txt").write_text(article["cover_prompt"])
     print(f"\n📄 Article saved to {out / 'article.md'}")
 
     # Step 2: Generate images
     images = []
-    if gen_images and article["image_prompts"]:
-        print(f"\n{'='*50}")
-        print(f"🎨 STEP 2: Generating {len(article['image_prompts'])} images via AC_AI")
-        print(f"{'='*50}")
+    cover_image = None
 
+    if gen_images:
         gen = AcaiImageGenerator()
         try:
+            # Generate body images
             for i, prompt in enumerate(article["image_prompts"]):
-                print(f"\n   Image {i+1}/{len(article['image_prompts'])}")
+                print(f"\n   Body image {i+1}/{len(article['image_prompts'])}")
                 try:
                     path = gen.generate(prompt, str(out / f"image_{i+1:02d}.png"))
                     images.append(path)
                 except Exception as e:
                     print(f"   ⚠️  Failed: {e}")
-                    # Continue with next image
+
+            # Generate cover image
+            if article.get("cover_prompt"):
+                print(f"\n   🎨 Cover image")
+                try:
+                    cover_image = gen.generate(article["cover_prompt"], str(out / "cover.png"))
+                except Exception as e:
+                    print(f"   ⚠️  Cover failed: {e}")
+
+            print(f"\n   ✅ {len(images)} body + {1 if cover_image else 0} cover images")
         finally:
             gen.close()
-
-        print(f"\n   ✅ {len(images)} images generated")
 
     # Step 3: Format to WeChat HTML
     print(f"\n{'='*50}")
     print(f"📄 STEP 3: Formatting WeChat HTML")
     print(f"{'='*50}")
 
-    html = format_wechat_html(article["content_markdown"], article["title"], images)
+    html = format_wechat_html(article["content_markdown"], "", images)
     html_path = out / "article_wechat.html"
     html_path.write_text(html)
     print(f"   ✅ {html_path}")
@@ -438,20 +453,22 @@ def run(topic: str, output_dir: str = None, gen_images: bool = True, push_wechat
 
         if not (WECHAT_APPID and WECHAT_SECRET):
             print("   ⚠️  Set WECHAT_APPID, WECHAT_SECRET env vars")
-        elif not images:
-            print("   ⚠️  No images for cover")
         else:
             pub = WeChatPublisher(WECHAT_APPID, WECHAT_SECRET, WECHAT_AUTHOR)
             # Upload body images and replace placeholders
             for i, img_path in enumerate(images):
                 url = pub.upload_image(img_path)
-                html = html.replace(f"<!-- IMAGE_PLACEHOLDER: {img_path} -->",
-                                    f'<img src="{url}" style="max-width:100%;display:block;margin:16px auto;"/>')
+                html = html.replace(f"<!-- IMAGE_{i} -->",
+                                    f'<img src="{url}" style="display:block;width:100%%;max-width:100%%;height:auto;margin:24px auto;border-radius:12px;box-shadow:0 4px 12px rgba(0,0,0,0.1)"/>')
 
-            # Upload cover & create draft
-            thumb_id = pub.upload_thumb(images[0])
-            draft_id = pub.create_draft(article["title"], html, thumb_id)
-            print(f"   ✅ 已推送到草稿箱")
+            # Upload cover
+            cover_path = cover_image or (images[0] if images else None)
+            if not cover_path:
+                print("   ⚠️  No cover image available")
+            else:
+                thumb_id = pub.upload_thumb(cover_path)
+                draft_id = pub.create_draft(article["title"], html, thumb_id)
+                print(f"   ✅ 已推送到草稿箱")
 
     print(f"\n{'='*60}")
     print(f"✅ Pipeline complete!")
